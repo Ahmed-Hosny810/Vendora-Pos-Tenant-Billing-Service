@@ -1,4 +1,6 @@
-﻿using OpenIddict.Validation.AspNetCore;
+﻿using Microsoft.AspNetCore.Authentication;
+using OpenIddict.Validation.AspNetCore;
+using Pos.tenant.WebApi.Authentication;
 
 namespace Pos.tenant.WebApi.Extensions
 {
@@ -23,14 +25,23 @@ namespace Pos.tenant.WebApi.Extensions
                     options.UseAspNetCore();
                 });
 
+            services.Configure<InternalApiKeyOptions>(
+                configuration.GetSection(nameof(InternalApiKeyOptions)));
+
+            services.AddAuthentication()
+                .AddScheme<
+                    AuthenticationSchemeOptions,
+                    InternalApiKeyAuthenticationHandler>(
+                    InternalApiKeyDefaults.Scheme,
+                    options => { });
+
+
             services.AddAuthorization(options =>
             {
                 options.AddPolicy("CanCreateTenantDuringOnboarding", policy =>
                 {
                     policy.RequireAuthenticatedUser();
-                    // Tenant users may retry their own already-created onboarding tenant.
-                    // The handler permits new creation only for PendingTenant users.
-                    policy.RequireClaim("user_type", "PendingTenant", "Tenant");
+                    policy.RequireClaim("user_type", "PendingTenant");
                 });
 
                 options.AddPolicy("TenantUserOnly", policy =>
@@ -52,7 +63,22 @@ namespace Pos.tenant.WebApi.Extensions
                     policy.RequireClaim("user_type", "Platform");
                     policy.RequireRole("TenantAdmin");
                 });
-            });
+
+
+                options.AddPolicy(
+                    InternalApiKeyDefaults.Policy,
+                    policy =>
+                    {
+                        policy.AddAuthenticationSchemes(
+                            InternalApiKeyDefaults.Scheme);
+
+                        policy.RequireAuthenticatedUser();
+
+                        policy.RequireClaim(
+                            "permission",
+                            "tenant.subscription.read");
+                    });
+                            });
 
             return services;
         }

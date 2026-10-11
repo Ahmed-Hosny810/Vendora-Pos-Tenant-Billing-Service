@@ -44,7 +44,7 @@ namespace Pos.tenant.WebApi.Controllers.V1
 
         // Manual registration is restricted to platform administrators.
         [HttpPost("manual")]
-        [Authorize(Policy = "PlatformAdmins")]
+        [Authorize(Policy = "TenantOwnerOnly")]
         public async Task<ActionResult<Response<SubscriptionPaymentDto>>> RecordManualPayment([FromBody] RecordManualSubscriptionPaymentCommand command)
         {
             var result = await _mediator.Send(command);

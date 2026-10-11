@@ -1,4 +1,4 @@
-﻿using FluentAssertions;
+using FluentAssertions;
 using Pos.tenant.Application.Features.SubscriptionPayments.Commands.CheckoutCommand;
 using Pos.tenant.Domain.Constants;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +19,7 @@ namespace Pos.tenant.IntegrationTests.Tests
         {
             // Arrange
             var tenant = TestDataFactory.CreateTenant();
+            _fixture.CurrentUser.TenantId = tenant.Id;
             var subscription = TestDataFactory.CreateSubscription(tenant.Id);
             var invoice = TestDataFactory.CreateInvoice(tenant.Id);
 
@@ -61,6 +62,7 @@ namespace Pos.tenant.IntegrationTests.Tests
         {
             // Arrange
             var tenant = TestDataFactory.CreateTenant();
+            _fixture.CurrentUser.TenantId = tenant.Id;
             var subscription = TestDataFactory.CreateSubscription(tenant.Id);
             var invoice = TestDataFactory.CreateInvoice(tenant.Id);
 
@@ -105,6 +107,7 @@ namespace Pos.tenant.IntegrationTests.Tests
         {
             // Arrange
             var tenant = TestDataFactory.CreateTenant();
+            _fixture.CurrentUser.TenantId = tenant.Id;
             var subscription = TestDataFactory.CreateSubscription(tenant.Id);
             var invoice1 = TestDataFactory.CreateInvoice(tenant.Id);
             var invoice2 = TestDataFactory.CreateInvoice(tenant.Id);
@@ -144,6 +147,7 @@ namespace Pos.tenant.IntegrationTests.Tests
         {
             // Arrange
             var tenant = TestDataFactory.CreateTenant();
+            _fixture.CurrentUser.TenantId = tenant.Id;
             var subscription = TestDataFactory.CreateSubscription(tenant.Id);
             var invoice = TestDataFactory.CreateInvoice(tenant.Id);
 
@@ -174,6 +178,7 @@ namespace Pos.tenant.IntegrationTests.Tests
         {
             // Arrange
             var tenant = TestDataFactory.CreateTenant();
+            _fixture.CurrentUser.TenantId = tenant.Id;
             var subscription = TestDataFactory.CreateSubscription(tenant.Id);
             var invoice = TestDataFactory.CreateInvoice(tenant.Id);
 
@@ -204,6 +209,7 @@ namespace Pos.tenant.IntegrationTests.Tests
         {
             // Arrange
             var tenant = TestDataFactory.CreateTenant();
+            _fixture.CurrentUser.TenantId = tenant.Id;
             var subscription = TestDataFactory.CreateSubscription(tenant.Id);
             var invoice = TestDataFactory.CreateInvoice(tenant.Id);
 
@@ -250,6 +256,7 @@ namespace Pos.tenant.IntegrationTests.Tests
         {
             // Arrange
             var tenant = TestDataFactory.CreateTenant();
+            _fixture.CurrentUser.TenantId = tenant.Id;
             var subscription = TestDataFactory.CreateSubscription(tenant.Id);
             var invoice = TestDataFactory.CreateInvoice(tenant.Id);
 
@@ -296,6 +303,7 @@ namespace Pos.tenant.IntegrationTests.Tests
         {
             // Arrange
             var tenant = TestDataFactory.CreateTenant();
+            _fixture.CurrentUser.TenantId = tenant.Id;
             var subscription = TestDataFactory.CreateSubscription(tenant.Id);
             var invoice = TestDataFactory.CreateInvoice(tenant.Id);
 
@@ -342,6 +350,7 @@ namespace Pos.tenant.IntegrationTests.Tests
         {
             // Arrange
             var tenant = TestDataFactory.CreateTenant();
+            _fixture.CurrentUser.TenantId = tenant.Id;
             var subscription = TestDataFactory.CreateSubscription(tenant.Id);
             var invoice = TestDataFactory.CreateInvoice(tenant.Id);
 

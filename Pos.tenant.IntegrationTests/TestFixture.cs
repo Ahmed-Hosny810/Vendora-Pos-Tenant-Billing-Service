@@ -21,10 +21,12 @@ namespace Pos.tenant.IntegrationTests
         public ServiceProvider ServiceProvider { get; }
         public ApplicationDbContext DbContext { get; }
         public IMediator Mediator { get; }
+        public FakeCurrentUserService CurrentUser { get; } = new();
 
         public TestFixture()
         {
             var services = new ServiceCollection();
+            services.AddSingleton<ICurrentUserService>(CurrentUser);
 
             services.AddLogging(builder =>
             {
