@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authentication;
 using OpenIddict.Validation.AspNetCore;
+using Pos.tenant.Domain.Constants;
 using Pos.tenant.WebApi.Authentication;
 
 namespace Pos.tenant.WebApi.Extensions
@@ -41,27 +42,27 @@ namespace Pos.tenant.WebApi.Extensions
                 options.AddPolicy("CanCreateTenantDuringOnboarding", policy =>
                 {
                     policy.RequireAuthenticatedUser();
-                    policy.RequireClaim("user_type", "PendingTenant");
+                    policy.RequireClaim("user_type", IdentityUserTypes.PendingTenant);
                 });
 
                 options.AddPolicy("TenantUserOnly", policy =>
                 {
                     policy.RequireAuthenticatedUser();
-                    policy.RequireClaim("user_type", "Tenant");
+                    policy.RequireClaim("user_type", IdentityUserTypes.Tenant);
                 });
 
                 options.AddPolicy("TenantOwnerOnly", policy =>
                 {
                     policy.RequireAuthenticatedUser();
-                    policy.RequireClaim("user_type", "Tenant");
+                    policy.RequireClaim("user_type", IdentityUserTypes.Tenant);
                     policy.RequireRole("TenantOwner");
                 });
 
                 options.AddPolicy("PlatformAdmins", policy =>
                 {
                     policy.RequireAuthenticatedUser();
-                    policy.RequireClaim("user_type", "Platform");
-                    policy.RequireRole("TenantAdmin");
+                    policy.RequireClaim("user_type", IdentityUserTypes.Platform);
+                    policy.RequireRole(PlatformRoles.SuperAdmin, PlatformRoles.Admin);
                 });
 
 

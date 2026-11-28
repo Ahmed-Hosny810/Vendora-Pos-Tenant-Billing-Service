@@ -55,7 +55,7 @@ namespace Pos.tenant.Application.Features.Tenants.Commands.CreateCommand
             if (existing != null)
                 return Result<Guid>.Success(existing.Id);
 
-            if (_currentUser.UserType != "PendingTenant")
+            if (_currentUser.UserType != IdentityUserTypes.PendingTenant)
                 return Result<Guid>.Failure("Only pending tenant users can create a tenant.");
 
             var nameEn = request.NameEn.Trim();
