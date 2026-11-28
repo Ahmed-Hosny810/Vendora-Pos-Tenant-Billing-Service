@@ -1,15 +1,16 @@
 ﻿using Pos.tenant.Application.Wrappers;
-using Pos.tenant.Domain.Models;
-using System;
-using System.Collections.Generic;
-using System.Text;
 
 namespace Pos.tenant.Application.Interfaces.Services
 {
     public interface ITenantSubscriptionActivationService
     {
+        /// <summary>
+        /// Applies a paid invoice to its subscription and tenant.
+        /// Safe to call again: an invoice that was already applied returns success
+        /// without changing anything. Only stages changes; the caller saves.
+        /// </summary>
         Task<Result<Guid>> ActivateAfterInvoicePaidAsync(
-            SubscriptionInvoice invoice,
+            Guid invoiceId,
             CancellationToken cancellationToken = default);
     }
 }

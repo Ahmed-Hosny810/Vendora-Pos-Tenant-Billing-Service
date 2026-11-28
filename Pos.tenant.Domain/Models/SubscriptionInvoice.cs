@@ -19,6 +19,14 @@ namespace Pos.tenant.Domain.Models
 
         public DateTime DueDate { get; set; }
         public DateTime? PaidAt { get; set; }
+
+        // Set once, when this paid invoice's period was applied to the subscription.
+        // It does not mean the subscription is still active today.
+        public DateTime? SubscriptionAppliedAt { get; set; }
+
+        // How many times the recovery worker tried and failed to apply this invoice.
+        public int ActivationAttempts { get; set; }
+
         public byte[] RowVersion { get; set; } = Array.Empty<byte>();
         //Navigation Properties
         public Tenant Tenant { get; set; } = null!;
@@ -30,6 +38,17 @@ namespace Pos.tenant.Domain.Models
         {
             Status = InvoiceStatuses.Paid;
             PaidAt = paidAt;
+        }
+
+        public void MarkSubscriptionApplied(DateTime appliedAt)
+        {
+            SubscriptionAppliedAt = appliedAt;
+        }
+
+        public void RecordFailedActivationAttempt(DateTime attemptedAt)
+        {
+            ActivationAttempts++;
+            UpdatedAt = attemptedAt;
         }
 
         public void MarkOverdue()

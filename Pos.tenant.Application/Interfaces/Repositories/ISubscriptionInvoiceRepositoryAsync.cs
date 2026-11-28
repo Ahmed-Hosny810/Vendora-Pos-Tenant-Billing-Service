@@ -22,5 +22,12 @@ namespace Pos.tenant.Application.Interfaces.Repositories
         /// <returns>The matching invoice, or null if none exists.</returns>
         Task<SubscriptionInvoice?> GetBySubscriptionAndDueDateAsync(Guid tenantId,Guid subscriptionId,DateTime dueDate,CancellationToken cancellationToken);
 
+        /// <summary>
+        /// Gets paid invoices whose period was never applied to the subscription,
+        /// skipping invoices that already failed <paramref name="maxAttempts"/> times.
+        /// Fewest attempts first, so one broken invoice can't block the others.
+        /// </summary>
+        Task<IReadOnlyList<Guid>> GetInvoiceIdsPendingActivationAsync(int maxAttempts,int batchSize,CancellationToken cancellationToken);
+
     }
 }

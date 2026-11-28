@@ -2,6 +2,7 @@
 using Pos.tenant.Application.Features.SubscriptionInvoices.Queries.GetAllQuery;
 using Pos.tenant.Application.Interfaces.Repositories;
 using Pos.tenant.Application.Wrappers;
+using Pos.tenant.Domain.Constants;
 using Pos.tenant.Domain.Models;
 using Pos.tenant.Infrastructure.Persistence.Contexts;
 using Pos.tenant.Infrastructure.Persistence.QueryExtensions;
@@ -66,6 +67,26 @@ namespace Pos.tenant.Infrastructure.Persistence.Repositories
                          i.TenantSubscriptionId == subscriptionId &&
                          i.DueDate == dueDate,
                     cancellationToken);
+        }
+
+        public async Task<IReadOnlyList<Guid>> GetInvoiceIdsPendingActivationAsync(
+            int maxAttempts,
+            int batchSize,
+            CancellationToken cancellationToken)
+        {
+            return await _context.SubscriptionInvoices
+                .AsNoTracking()
+                .Where(i =>
+                    i.Status == InvoiceStatuses.Paid &&
+                    i.PaidAt != null &&
+                    i.SubscriptionAppliedAt == null &&
+                    i.ActivationAttempts < maxAttempts)
+                .OrderBy(i => i.ActivationAttempts)
+                .ThenBy(i => i.PaidAt)
+                .ThenBy(i => i.Id)
+                .Take(batchSize)
+                .Select(i => i.Id)
+                .ToListAsync(cancellationToken);
         }
 
        

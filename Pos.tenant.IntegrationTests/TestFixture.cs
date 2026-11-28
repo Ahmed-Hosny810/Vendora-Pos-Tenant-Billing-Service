@@ -9,6 +9,7 @@ using Pos.tenant.Application.Interfaces.Services;
 using Pos.tenant.Infrastructure.Persistence.Contexts;
 using Pos.tenant.Infrastructure.Persistence.Repositories;
 using Pos.tenant.Infrastructure.Persistence.UnitOfWorks;
+using Pos.tenant.Infrastructure.Shared.Services;
 using Pos.tenant.IntegrationTests.Fakes;
 using System;
 using System.Collections.Generic;
@@ -23,7 +24,7 @@ namespace Pos.tenant.IntegrationTests
         public IMediator Mediator { get; }
         public FakeCurrentUserService CurrentUser { get; } = new();
 
-        public TestFixture()
+        public TestFixture(bool useRealActivationService = false)
         {
             var services = new ServiceCollection();
             services.AddSingleton<ICurrentUserService>(CurrentUser);
@@ -34,9 +35,13 @@ namespace Pos.tenant.IntegrationTests
                 builder.SetMinimumLevel(LogLevel.Warning);
             });
 
+            // One database name per fixture, so every scope (e.g. a worker's
+            // fresh scope) sees the same in-memory data.
+            var databaseName = $"TenantBillingTestDb_{Guid.NewGuid()}";
+
             services.AddDbContext<ApplicationDbContext>(options =>
             {
-                options.UseInMemoryDatabase($"TenantBillingTestDb_{Guid.NewGuid()}");
+                options.UseInMemoryDatabase(databaseName);
             });
 
             /*
@@ -57,6 +62,7 @@ namespace Pos.tenant.IntegrationTests
             services.AddScoped<ISubscriptionPaymentRepositoryAsync, SubscriptionPaymentRepositoryAsync>();
             services.AddScoped<ITenantRepositoryAsync, TenantRepositoryAsync>();
             services.AddScoped<ITenantSubscriptionRepositoryAsync, TenantSubscriptionRepositoryAsync>();
+            services.AddScoped<ITenantStatusHistoryRepositoryAsync, TenantStatusHistoryRepositoryAsync>();
             services.AddScoped<IPaymobWebhookVerifier, FakePaymobWebhookVerifier>();
 
             services.AddScoped<IUnitOfWork, UnitOfWork>();
@@ -65,7 +71,10 @@ namespace Pos.tenant.IntegrationTests
                 Fake external services.
             */
             services.AddScoped<IPaymobPaymentService, FakePaymobPaymentService>();
-            services.AddScoped<ITenantSubscriptionActivationService, FakeTenantSubscriptionActivationService>();
+            if (useRealActivationService)
+                services.AddScoped<ITenantSubscriptionActivationService, TenantSubscriptionActivationService>();
+            else
+                services.AddScoped<ITenantSubscriptionActivationService, FakeTenantSubscriptionActivationService>();
 
             ServiceProvider = services.BuildServiceProvider();
 

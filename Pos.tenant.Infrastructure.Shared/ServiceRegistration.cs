@@ -41,11 +41,16 @@ namespace Pos.tenant.Infrastructure.Shared
 
             services.AddHostedService<SubscriptionExpiryWorker>();
 
+            services.AddHostedService<SubscriptionActivationRecoveryWorker>();
+
             services.Configure<SubscriptionRenewalOptions>(
                 configuration.GetSection(nameof(SubscriptionRenewalOptions)));
 
             services.Configure<SubscriptionExpiryOptions>(
                 configuration.GetSection(nameof(SubscriptionExpiryOptions)));
+
+            services.Configure<SubscriptionActivationRecoveryOptions>(
+                configuration.GetSection(nameof(SubscriptionActivationRecoveryOptions)));
 
 
             return services;

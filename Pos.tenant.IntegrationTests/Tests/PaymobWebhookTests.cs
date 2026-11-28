@@ -450,6 +450,167 @@ public class PaymobWebhookTests
         updatedInvoice.PaidAt.Should().BeNull();
     }
 
+    [Fact]
+    public async Task Webhook_WhenSecondPaymentSucceedsForAlreadyPaidInvoice_ShouldKeepInvoiceAndFlagRefund()
+    {
+        // Arrange: the invoice was already settled by another payment attempt.
+        var tenant = TestDataFactory.CreateTenant();
+        var subscription = TestDataFactory.CreateSubscription(tenant.Id);
+        var invoice = TestDataFactory.CreateInvoice(tenant.Id);
+
+        var originalPaidAt = DateTime.UtcNow.AddMinutes(-30);
+        invoice.MarkPaid(originalPaidAt);
+
+        var secondPayment = CreatePaymobPayment(
+            tenantId: tenant.Id,
+            invoiceId: invoice.Id,
+            amount: invoice.Total,
+            status: PaymentStatuses.Pending,
+            providerPaymentReference: "paymob_ref_second_payment_001");
+
+        await SeedAsync(tenant, subscription, invoice, secondPayment);
+
+        FakePaymobWebhookVerifier.NextResult = SuccessResult(secondPayment, invoice.Total, "txn_second_001");
+
+        // Act
+        var result = await _fixture.Mediator.Send(CreateCommand());
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+
+        _fixture.DbContext.ChangeTracker.Clear();
+
+        var updatedPayment = await _fixture.DbContext.SubscriptionPayments.FirstAsync(x => x.Id == secondPayment.Id);
+        updatedPayment.Status.Should().Be(PaymentStatuses.Completed);
+        updatedPayment.FailureReason.Should().Be(HandlePaymobWebhookCommandHandler.DuplicatePaymentReason);
+
+        var updatedInvoice = await _fixture.DbContext.SubscriptionInvoices.FirstAsync(x => x.Id == invoice.Id);
+        updatedInvoice.Status.Should().Be(InvoiceStatuses.Paid);
+        updatedInvoice.PaidAt.Should().Be(originalPaidAt);
+    }
+
+    [Fact]
+    public async Task Webhook_WithRealActivation_ShouldActivateOnce_AndDuplicateWebhookShouldChangeNothing()
+    {
+        // Arrange
+        var fixture = new TestFixture(useRealActivationService: true);
+        var (tenant, subscription, invoice, payment) = NewPendingTenantWithPayment("paymob_ref_real_activation_001");
+        await SeedAsync(fixture, tenant, subscription, invoice, payment);
+
+        FakePaymobWebhookVerifier.NextResult = SuccessResult(payment, invoice.Total, "txn_real_activation_001");
+
+        // Act 1: first successful webhook.
+        var first = await fixture.Mediator.Send(CreateCommand());
+
+        first.IsSuccess.Should().BeTrue();
+        fixture.DbContext.ChangeTracker.Clear();
+
+        var activated = await fixture.DbContext.TenantSubscriptions.SingleAsync(s => s.Id == subscription.Id);
+        activated.Status.Should().Be(TenantSubscriptionStatuses.Active);
+        var start = activated.CurrentPeriodStart;
+        var end = activated.CurrentPeriodEnd;
+
+        var appliedInvoice = await fixture.DbContext.SubscriptionInvoices.SingleAsync(i => i.Id == invoice.Id);
+        appliedInvoice.SubscriptionAppliedAt.Should().NotBeNull();
+
+        (await fixture.DbContext.Tenants.SingleAsync(t => t.Id == tenant.Id))
+            .Status.Should().Be(TenantStatuses.Active);
+
+        // Act 2: Paymob sends the same webhook again.
+        fixture.DbContext.ChangeTracker.Clear();
+        var second = await fixture.Mediator.Send(CreateCommand());
+
+        // Assert: same dates, still one status-history row.
+        second.IsSuccess.Should().BeTrue();
+        fixture.DbContext.ChangeTracker.Clear();
+
+        var afterRetry = await fixture.DbContext.TenantSubscriptions.SingleAsync(s => s.Id == subscription.Id);
+        afterRetry.CurrentPeriodStart.Should().Be(start);
+        afterRetry.CurrentPeriodEnd.Should().Be(end);
+
+        (await fixture.DbContext.TenantStatusHistory.CountAsync(h => h.TenantId == tenant.Id)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Webhook_WhenActivationFailsAfterPayment_ShouldStillSucceedAndKeepThePaymentRecorded()
+    {
+        // Arrange: activation will fail because the subscription is cancelled.
+        var fixture = new TestFixture(useRealActivationService: true);
+        var (tenant, subscription, invoice, payment) = NewPendingTenantWithPayment("paymob_ref_activation_fails_001");
+        subscription.Status = TenantSubscriptionStatuses.Cancelled;
+        await SeedAsync(fixture, tenant, subscription, invoice, payment);
+
+        FakePaymobWebhookVerifier.NextResult = SuccessResult(payment, invoice.Total, "txn_activation_fails_001");
+
+        // Act
+        var result = await fixture.Mediator.Send(CreateCommand());
+
+        // Assert: Paymob gets success, the money is recorded, the worker can retry later.
+        result.IsSuccess.Should().BeTrue();
+        fixture.DbContext.ChangeTracker.Clear();
+
+        (await fixture.DbContext.SubscriptionPayments.SingleAsync(p => p.Id == payment.Id))
+            .Status.Should().Be(PaymentStatuses.Completed);
+
+        var savedInvoice = await fixture.DbContext.SubscriptionInvoices.SingleAsync(i => i.Id == invoice.Id);
+        savedInvoice.Status.Should().Be(InvoiceStatuses.Paid);
+        savedInvoice.SubscriptionAppliedAt.Should().BeNull();
+
+        (await fixture.DbContext.Tenants.SingleAsync(t => t.Id == tenant.Id))
+            .Status.Should().Be(TenantStatuses.Pending);
+    }
+
+    private static (Tenant, TenantSubscription, SubscriptionInvoice, SubscriptionPayment) NewPendingTenantWithPayment(
+        string providerPaymentReference)
+    {
+        var tenant = TestDataFactory.CreateTenant();
+
+        var subscription = TestDataFactory.CreateSubscription(tenant.Id);
+        subscription.CurrentPeriodStart = null;
+        subscription.CurrentPeriodEnd = null;
+
+        var invoice = TestDataFactory.CreateInvoice(tenant.Id);
+        invoice.TenantSubscriptionId = subscription.Id;
+        invoice.DueDate = DateTime.UtcNow.AddMinutes(-5);
+
+        var payment = CreatePaymobPayment(
+            tenantId: tenant.Id,
+            invoiceId: invoice.Id,
+            amount: invoice.Total,
+            status: PaymentStatuses.Pending,
+            providerPaymentReference: providerPaymentReference);
+
+        return (tenant, subscription, invoice, payment);
+    }
+
+    private static PaymobWebhookResult SuccessResult(SubscriptionPayment payment, decimal amount, string transactionId)
+    {
+        return new PaymobWebhookResult
+        {
+            PaymentId = payment.Id,
+            ProviderPaymentReference = payment.ProviderPaymentReference,
+            ProviderTransactionId = transactionId,
+            ProviderStatus = "success",
+            Success = true,
+            Pending = false,
+            AmountCents = ToCents(amount),
+            Currency = "EGP",
+            FailureReason = null
+        };
+    }
+
+    private static async Task SeedAsync(
+        TestFixture fixture,
+        Tenant tenant,
+        TenantSubscription subscription,
+        SubscriptionInvoice invoice,
+        SubscriptionPayment payment)
+    {
+        fixture.DbContext.AddRange(tenant, subscription, invoice, payment);
+        await fixture.DbContext.SaveChangesAsync();
+        fixture.DbContext.ChangeTracker.Clear();
+    }
+
     private async Task SeedAsync(
         Tenant tenant,
         TenantSubscription subscription,

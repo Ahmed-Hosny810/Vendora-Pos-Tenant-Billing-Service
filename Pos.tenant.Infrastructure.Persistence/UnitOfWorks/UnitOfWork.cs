@@ -38,5 +38,25 @@ namespace Pos.tenant.Infrastructure.Persistence.UnitOfWorks
                 return false;
             }
         }
+
+        public async Task<bool> TrySaveWithoutConcurrencyConflictAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+                await _context.SaveChangesAsync(cancellationToken);
+                return true;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Nothing was committed: SaveChanges runs in one transaction.
+                _context.ChangeTracker.Clear();
+                return false;
+            }
+        }
+
+        public void DiscardChanges()
+        {
+            _context.ChangeTracker.Clear();
+        }
     }
 }

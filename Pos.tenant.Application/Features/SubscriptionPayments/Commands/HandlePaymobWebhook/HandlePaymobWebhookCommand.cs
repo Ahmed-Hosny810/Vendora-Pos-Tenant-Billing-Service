@@ -22,6 +22,9 @@ namespace Pos.tenant.Application.Features.SubscriptionPayments.Commands.HandlePa
 
     public class HandlePaymobWebhookCommandHandler: IRequestHandler<HandlePaymobWebhookCommand, Result<Guid>>
     {
+        public const string DuplicatePaymentReason =
+            "Duplicate payment: the invoice was already paid by another payment. Refund required.";
+
         private readonly IPaymobWebhookVerifier _paymobWebhookVerifier;
         private readonly ISubscriptionPaymentRepositoryAsync _subscriptionPaymentRepository;
         private readonly ISubscriptionInvoiceRepositoryAsync _subscriptionInvoiceRepository;
@@ -136,8 +139,8 @@ namespace Pos.tenant.Application.Features.SubscriptionPayments.Commands.HandlePa
 
             /*
                 Successful payment:
-                Save payment + invoice first.
-                Then activate tenant/subscription.
+                1. Save payment + invoice first, so the money taken is never lost.
+                2. Then apply the invoice to the subscription in a second save.
             */
             if (webhookResult.Success)
             {
@@ -157,6 +160,32 @@ namespace Pos.tenant.Application.Features.SubscriptionPayments.Commands.HandlePa
                 }
 
                 var now = DateTime.UtcNow;
+
+                /*
+                    Another payment attempt already settled this invoice.
+                    Paymob took the money again, so keep this payment as Completed
+                    (evidence for a refund) but do not touch the invoice: its PaidAt
+                    and period must stay as they are.
+                */
+                if (payment.Invoice.Status == InvoiceStatuses.Paid)
+                {
+                    payment.MarkCompleted(now, webhookResult.ProviderTransactionId);
+                    payment.ProviderStatus = webhookResult.ProviderStatus;
+                    payment.FailureReason = DuplicatePaymentReason;
+
+                    _subscriptionPaymentRepository.Update(payment);
+
+                    await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+                    _logger.LogWarning(
+                        "Duplicate Paymob payment for an invoice that was already paid. Refund required. PaymentId: {PaymentId}, InvoiceId: {InvoiceId}, TenantId: {TenantId}, ProviderTransactionId: {ProviderTransactionId}",
+                        payment.Id,
+                        payment.InvoiceId,
+                        payment.TenantId,
+                        payment.ProviderTransactionId);
+
+                    return Result<Guid>.Success(payment.Id);
+                }
 
                 payment.MarkCompleted(
                     now,
@@ -231,24 +260,43 @@ namespace Pos.tenant.Application.Features.SubscriptionPayments.Commands.HandlePa
                 return Result<Guid>.Failure("Completed payment invoice is not marked as paid.");
             }
 
+            /*
+                From here on the payment is already saved. If activation can't
+                finish now we still answer success, so Paymob doesn't treat a
+                recorded payment as failed. SubscriptionActivationRecoveryWorker
+                retries invoices that are Paid but not yet applied.
+            */
             var activationResult =
                 await _tenantSubscriptionActivationService.ActivateAfterInvoicePaidAsync(
-                    payment.Invoice,
+                    payment.InvoiceId,
                     cancellationToken);
 
             if (activationResult.IsFailure)
             {
+                _unitOfWork.DiscardChanges();
+
                 _logger.LogError(
-                    "Tenant subscription activation failed after successful payment. PaymentId: {PaymentId}, InvoiceId: {InvoiceId}, TenantId: {TenantId}, Errors: {Errors}",
+                    "Tenant subscription activation failed after successful payment. The recovery worker will retry. PaymentId: {PaymentId}, InvoiceId: {InvoiceId}, TenantId: {TenantId}, Errors: {Errors}",
                     payment.Id,
                     payment.InvoiceId,
                     payment.TenantId,
                     string.Join(" | ", activationResult.Errors));
 
-                return Result<Guid>.Failure(activationResult.Errors.ToArray());
+                return Result<Guid>.Success(payment.Id);
             }
 
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            // Invoice dates, subscription, tenant and the applied marker in one save.
+            var saved = await _unitOfWork.TrySaveWithoutConcurrencyConflictAsync(cancellationToken);
+
+            if (!saved)
+            {
+                _logger.LogWarning(
+                    "Activation was not saved because another request changed the same records first. The recovery worker will retry if needed. PaymentId: {PaymentId}, InvoiceId: {InvoiceId}",
+                    payment.Id,
+                    payment.InvoiceId);
+
+                return Result<Guid>.Success(payment.Id);
+            }
 
             _logger.LogInformation(
                 "Tenant subscription activated successfully after payment. PaymentId: {PaymentId}, InvoiceId: {InvoiceId}, TenantId: {TenantId}, SubscriptionId: {SubscriptionId}",
