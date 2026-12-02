@@ -8,6 +8,9 @@ namespace Pos.tenant.Application.Features.SubscriptionPayments.DTOS
     {
         public Guid PaymentId { get; set; }
 
+        // Page lifetime sent as Paymob's "expiration" (null = not sent).
+        public int? ExpirationSeconds { get; set; }
+
         public string InvoiceId { get; set; } = null!;
         public string InvoiceNumber { get; set; } = null!;
         public string Method { get; set; } = null!;

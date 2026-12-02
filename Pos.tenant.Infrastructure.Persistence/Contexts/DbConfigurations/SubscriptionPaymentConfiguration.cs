@@ -58,6 +58,12 @@ namespace Pos.tenant.Infrastructure.Persistence.Contexts.DbConfigurations
             builder.Property(x => x.PaidAt)
                 .IsRequired(false);
 
+            builder.Property(x => x.CheckoutExpiresAt)
+                .IsRequired(false);
+
+            builder.Property(x => x.CheckoutClosedAt)
+                .IsRequired(false);
+
             builder.Property(x => x.CreatedAt)
                 .IsRequired();
 
@@ -68,9 +74,17 @@ namespace Pos.tenant.Infrastructure.Persistence.Contexts.DbConfigurations
 
             builder.HasIndex(x => new { x.TenantId, x.Status });
 
+            builder.HasIndex(x => x.InvoiceId);
+
             builder.HasIndex(x => x.IdempotencyKey)
                 .IsUnique()
                 .HasFilter("[IdempotencyKey] IS NOT NULL");
+
+            // One open Paymob page per invoice: a second insert at the same moment fails.
+            // Named, so it is a new index and not the foreign key's InvoiceId index.
+            builder.HasIndex(x => x.InvoiceId, "IX_SubscriptionPayments_OpenPaymobCheckout")
+                .IsUnique()
+                .HasFilter("[Provider] = 'Paymob' AND [Status] = 'Pending' AND [CheckoutClosedAt] IS NULL");
 
             builder.HasOne(x => x.Tenant)
                      .WithMany(x => x.SubscriptionPayments)

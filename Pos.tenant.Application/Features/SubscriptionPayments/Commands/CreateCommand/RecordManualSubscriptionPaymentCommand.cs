@@ -97,18 +97,30 @@ namespace Pos.tenant.Application.Features.SubscriptionPayments.Commands.CreateCo
 
             if (request.MarkAsCompleted)
             {
+                // The payment is saved. Apply the invoice in a second save; if that
+                // can't finish now, the recovery worker retries it later.
                 var activationResult =
                     await _tenantSubscriptionActivationService.ActivateAfterInvoicePaidAsync(
-                        invoice,
+                        invoice.Id,
                         cancellationToken);
 
                 if (activationResult.IsFailure)
                 {
+                    _unitOfWork.DiscardChanges();
+
                     return Result<SubscriptionPaymentDto>.Failure(
-                        activationResult.Errors.ToArray());
+                        activationResult.Errors
+                            .Prepend("The payment was recorded, but the subscription could not be activated yet. It will be retried automatically.")
+                            .ToArray());
                 }
 
-                await _unitOfWork.SaveChangesAsync(cancellationToken);
+                var saved = await _unitOfWork.TrySaveWithoutConcurrencyConflictAsync(cancellationToken);
+
+                if (!saved)
+                {
+                    return Result<SubscriptionPaymentDto>.Failure(
+                        "The payment was recorded, but another request changed the subscription at the same time. Activation will be retried automatically.");
+                }
             }
 
             var dto = new SubscriptionPaymentDto

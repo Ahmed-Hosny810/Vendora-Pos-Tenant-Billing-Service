@@ -38,5 +38,43 @@ namespace Pos.tenant.Infrastructure.Persistence.UnitOfWorks
                 return false;
             }
         }
+
+        public async Task<bool> TrySaveWithoutConcurrencyConflictAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+                await _context.SaveChangesAsync(cancellationToken);
+                return true;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Nothing was committed: SaveChanges runs in one transaction.
+                _context.ChangeTracker.Clear();
+                return false;
+            }
+        }
+
+        public async Task<bool> TrySaveUniqueAsync(string uniqueIndexName, CancellationToken cancellationToken)
+        {
+            try
+            {
+                await _context.SaveChangesAsync(cancellationToken);
+                return true;
+            }
+            catch (DbUpdateException exception) when (
+                exception.InnerException is SqlException sql &&
+                (sql.Number == 2601 || sql.Number == 2627) &&
+                sql.Message.Contains(uniqueIndexName, StringComparison.Ordinal))
+            {
+                // Another request inserted first; nothing of ours was saved.
+                _context.ChangeTracker.Clear();
+                return false;
+            }
+        }
+
+        public void DiscardChanges()
+        {
+            _context.ChangeTracker.Clear();
+        }
     }
 }

@@ -28,6 +28,7 @@ namespace Pos.tenant.Infrastructure.Shared
                         .Value;
 
                     client.BaseAddress = new Uri(settings.BaseUrl.TrimEnd('/') + "/");
+                    client.Timeout = TimeSpan.FromSeconds(settings.HttpTimeoutSeconds);
                 });
             services.AddScoped<IPaymobWebhookVerifier, PaymobWebhookVerifier>();
 
@@ -41,11 +42,16 @@ namespace Pos.tenant.Infrastructure.Shared
 
             services.AddHostedService<SubscriptionExpiryWorker>();
 
+            services.AddHostedService<SubscriptionActivationRecoveryWorker>();
+
             services.Configure<SubscriptionRenewalOptions>(
                 configuration.GetSection(nameof(SubscriptionRenewalOptions)));
 
             services.Configure<SubscriptionExpiryOptions>(
                 configuration.GetSection(nameof(SubscriptionExpiryOptions)));
+
+            services.Configure<SubscriptionActivationRecoveryOptions>(
+                configuration.GetSection(nameof(SubscriptionActivationRecoveryOptions)));
 
 
             return services;

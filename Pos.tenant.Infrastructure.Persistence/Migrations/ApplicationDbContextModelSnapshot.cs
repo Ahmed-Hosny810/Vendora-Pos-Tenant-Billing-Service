@@ -28,6 +28,9 @@ namespace Pos.tenant.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("ActivationAttempts")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -63,6 +66,9 @@ namespace Pos.tenant.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(30)")
                         .HasDefaultValue("Unpaid");
 
+                    b.Property<DateTime?>("SubscriptionAppliedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
@@ -78,6 +84,9 @@ namespace Pos.tenant.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TenantSubscriptionId");
+
+                    b.HasIndex("Status", "SubscriptionAppliedAt")
+                        .HasFilter("[SubscriptionAppliedAt] IS NULL");
 
                     b.HasIndex("TenantId", "DueDate");
 
@@ -100,6 +109,12 @@ namespace Pos.tenant.Infrastructure.Persistence.Migrations
 
                     b.Property<decimal>("Amount")
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime?>("CheckoutClosedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("CheckoutExpiresAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -174,6 +189,10 @@ namespace Pos.tenant.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "InvoiceId");
 
                     b.HasIndex("TenantId", "Status");
+
+                    b.HasIndex(new[] { "InvoiceId" }, "IX_SubscriptionPayments_OpenPaymobCheckout")
+                        .IsUnique()
+                        .HasFilter("[Provider] = 'Paymob' AND [Status] = 'Pending' AND [CheckoutClosedAt] IS NULL");
 
                     b.ToTable("SubscriptionPayments", (string)null);
                 });

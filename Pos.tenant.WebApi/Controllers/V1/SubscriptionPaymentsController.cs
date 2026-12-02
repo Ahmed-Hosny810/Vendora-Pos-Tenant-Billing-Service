@@ -44,7 +44,7 @@ namespace Pos.tenant.WebApi.Controllers.V1
 
         // Manual registration is restricted to platform administrators.
         [HttpPost("manual")]
-        [Authorize(Policy = "PlatformAdmins")]
+        [Authorize(Policy = "TenantOwnerOnly")]
         public async Task<ActionResult<Response<SubscriptionPaymentDto>>> RecordManualPayment([FromBody] RecordManualSubscriptionPaymentCommand command)
         {
             var result = await _mediator.Send(command);
@@ -102,9 +102,11 @@ namespace Pos.tenant.WebApi.Controllers.V1
                 });
             }
 
+            // CheckoutStatus: Ready (open CheckoutUrl), or Processing / PaymentPending
+            // (ask again after RetryAfterSeconds).
             return Ok(new Response<PaymobCheckoutDto>(
                 result.Value,
-                "Paymob checkout created successfully."
+                $"Paymob checkout: {result.Value!.CheckoutStatus}."
             ));
         }
 

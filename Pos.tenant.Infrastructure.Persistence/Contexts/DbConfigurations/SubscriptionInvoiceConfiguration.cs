@@ -46,6 +46,12 @@ namespace Pos.tenant.Infrastructure.Persistence.Contexts.DbConfigurations
             builder.Property(x => x.PaidAt)
                 .IsRequired(false);
 
+            builder.Property(x => x.SubscriptionAppliedAt)
+                .IsRequired(false);
+
+            builder.Property(x => x.ActivationAttempts)
+                .IsRequired();
+
             builder.Property(x => x.CreatedAt)
                 .IsRequired();
 
@@ -61,6 +67,10 @@ namespace Pos.tenant.Infrastructure.Persistence.Contexts.DbConfigurations
 
             builder.HasIndex(x => new { x.TenantId,x.TenantSubscriptionId, x.DueDate })
                     .IsUnique();
+
+            // Lets the recovery worker find paid-but-not-applied invoices cheaply.
+            builder.HasIndex(x => new { x.Status, x.SubscriptionAppliedAt })
+                    .HasFilter("[SubscriptionAppliedAt] IS NULL");
 
             builder.HasOne(x => x.Tenant)
                      .WithMany(x => x.SubscriptionInvoices)

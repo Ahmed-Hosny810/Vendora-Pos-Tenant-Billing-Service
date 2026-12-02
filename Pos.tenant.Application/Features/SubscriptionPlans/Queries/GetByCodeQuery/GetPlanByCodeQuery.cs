@@ -1,5 +1,6 @@
 using AutoMapper;
 using MediatR;
+using Pos.tenant.Domain.Constants;
 using Pos.tenant.Application.Features.SubscriptionPlans.DTOs;
 using Pos.tenant.Application.Interfaces.Repositories;
 using Pos.tenant.Application.Interfaces.Services;
@@ -36,8 +37,9 @@ namespace Pos.tenant.Application.Features.SubscriptionPlans.Queries.GetByCodeQue
                 return null;
 
             // Match the PlatformAdmins policy; tenant roles cannot reveal inactive plans.
-            var isPlatformAdmin = _currentUser.UserType == "Platform" &&
-                _currentUser.Roles.Contains("TenantAdmin");
+            var isPlatformAdmin = _currentUser.UserType == IdentityUserTypes.Platform &&
+                (_currentUser.Roles.Contains(PlatformRoles.SuperAdmin) ||
+                 _currentUser.Roles.Contains(PlatformRoles.Admin));
 
             if (!plan.IsActive && !isPlatformAdmin)
                 return null;

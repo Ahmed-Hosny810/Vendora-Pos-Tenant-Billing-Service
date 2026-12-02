@@ -65,7 +65,10 @@ namespace Pos.tenant.Infrastructure.Shared.Services
                     invoice_id = request.InvoiceId.ToString(),
                     invoice_number = request.InvoiceNumber,
                     method = request.Method
-                }
+                },
+
+                // Page lifetime. Left out of the JSON when null.
+                expiration = _settings.SendIntentionExpiration ? request.ExpirationSeconds : null
             };
 
             using var httpRequest = new HttpRequestMessage(HttpMethod.Post, "v1/intention/");
@@ -73,7 +76,7 @@ namespace Pos.tenant.Infrastructure.Shared.Services
             httpRequest.Headers.Authorization =
                 new AuthenticationHeaderValue("Token", _settings.SecretKey);
 
-            httpRequest.Content = JsonContent.Create(paymobRequest);
+            httpRequest.Content = JsonContent.Create(paymobRequest, options: OmitNulls);
 
             using var response = await _httpClient.SendAsync(httpRequest, cancellationToken);
 
@@ -106,6 +109,19 @@ namespace Pos.tenant.Infrastructure.Shared.Services
             };
 
         }
+
+        public PaymobCheckoutTimings CheckoutTimings => new()
+        {
+            LifetimeSeconds = _settings.CheckoutLifetimeSeconds,
+            MinRemainingSeconds = _settings.CheckoutMinRemainingSeconds,
+            ReplaceAfterExpirySeconds = _settings.CheckoutReplaceAfterExpirySeconds,
+            StaleCreationSeconds = _settings.CheckoutStaleCreationSeconds
+        };
+
+        private static readonly JsonSerializerOptions OmitNulls = new()
+        {
+            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+        };
 
         public string BuildCheckoutUrl(string clientSecret)
         {

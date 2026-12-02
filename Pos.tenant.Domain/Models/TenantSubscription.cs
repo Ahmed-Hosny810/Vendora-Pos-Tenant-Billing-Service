@@ -25,11 +25,34 @@ namespace Pos.tenant.Domain.Models
             PlanId = newPlanId;
         }
 
-        public void MarkActive(DateTime periodStart, DateTime periodEnd)
+        /// <summary>
+        /// Applies a paid billing period to the subscription's access window.
+        /// CurrentPeriodStart/End describe continuous access, not one billing cycle
+        /// (the invoice keeps the billing cycle).
+        /// </summary>
+        public void ApplyPaidPeriod(DateTime periodStart, DateTime periodEnd)
         {
+            // An early renewal starts at (or before) the current end: keep the
+            // access start and only push the end forward, so access never pauses.
+            var continuesCurrentAccess =
+                CurrentPeriodStart.HasValue &&
+                CurrentPeriodEnd.HasValue &&
+                periodStart <= CurrentPeriodEnd.Value;
+
+            if (continuesCurrentAccess)
+            {
+                // Never move the end backwards.
+                if (periodEnd > CurrentPeriodEnd!.Value)
+                    CurrentPeriodEnd = periodEnd;
+            }
+            else
+            {
+                // First payment, or a late renewal after a gap: a new access window.
+                CurrentPeriodStart = periodStart;
+                CurrentPeriodEnd = periodEnd;
+            }
+
             Status = TenantSubscriptionStatuses.Active;
-            CurrentPeriodStart = periodStart;
-            CurrentPeriodEnd = periodEnd;
             GracePeriodEndsAt = null;
         }
 

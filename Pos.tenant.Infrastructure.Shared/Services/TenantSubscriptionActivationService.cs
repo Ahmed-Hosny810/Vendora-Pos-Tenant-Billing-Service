@@ -27,78 +27,88 @@ namespace Pos.tenant.Infrastructure.Shared.Services
         }
 
         public async Task<Result<Guid>> ActivateAfterInvoicePaidAsync(
-            SubscriptionInvoice invoice,
+            Guid invoiceId,
             CancellationToken cancellationToken = default)
         {
+            // 1. Load a tracked, current copy of the invoice.
+            var invoice = await _invoiceRepository.GetByIdAsync(invoiceId);
+
+            if (invoice == null)
+                return Result<Guid>.Failure("Invoice not found for activation.");
+
+            // 2. Already applied: a retry must not change any dates.
+            if (invoice.SubscriptionAppliedAt.HasValue)
+                return Result<Guid>.Success(invoice.TenantSubscriptionId);
+
             if (invoice.Status != InvoiceStatuses.Paid)
                 return Result<Guid>.Failure("Invoice must be paid before activating subscription.");
 
             if (!invoice.PaidAt.HasValue)
                 return Result<Guid>.Failure("The paid invoice must have a payment date.");
 
-            // Check if the owner paid the renewal invoice before its due date
-            // Early renewals preserve remaining days; late payments receive a full month.
-            var periodStart = invoice.PaidAt.Value > invoice.DueDate
-                ? invoice.PaidAt.Value
-                : invoice.DueDate;
-
-            var periodEnd = periodStart.AddMonths(1);
-
-            var tenant = await _tenantRepository.GetByIdAsync(invoice.TenantId);
-
-            if (tenant == null)
-                return Result<Guid>.Failure("Tenant not found for paid invoice.");
-
+            // 3. Load the subscription and tenant, and make sure they belong together.
             var subscription = await _tenantSubscriptionRepository.GetByIdAsync(
                 invoice.TenantSubscriptionId);
 
             if (subscription == null)
                 return Result<Guid>.Failure("Subscription not found for paid invoice.");
 
+            if (subscription.TenantId != invoice.TenantId)
+                return Result<Guid>.Failure("The invoice subscription belongs to a different tenant.");
+
             if (subscription.Status == TenantSubscriptionStatuses.Cancelled)
                 return Result<Guid>.Failure("Cannot activate a cancelled subscription.");
 
-            
-            if (subscription.CurrentPeriodEnd.HasValue &&
-                subscription.CurrentPeriodEnd.Value >= periodEnd &&
-                subscription.Status == TenantSubscriptionStatuses.Active)
+            var tenant = await _tenantRepository.GetByIdAsync(invoice.TenantId);
+
+            if (tenant == null)
+                return Result<Guid>.Failure("Tenant not found for paid invoice.");
+
+            if (tenant.Status == TenantStatuses.Cancelled)
+                return Result<Guid>.Failure("Cannot activate a cancelled tenant.");
+
+            // 4. The purchased period.
+            //    Early renewal: starts at the renewal boundary (DueDate).
+            //    Late renewal or first payment: starts when it was paid.
+            var periodStart = invoice.PaidAt.Value > invoice.DueDate
+                ? invoice.PaidAt.Value
+                : invoice.DueDate;
+
+            var periodEnd = periodStart.AddMonths(1);
+
+            var now = DateTime.UtcNow;
+
+            invoice.PeriodStart = periodStart;
+            invoice.PeriodEnd = periodEnd;
+            invoice.UpdatedAt = now;
+
+            // 5. Extend or start the access window, then mark the invoice applied.
+            //    Both are saved by the caller's single SaveChangesAsync.
+            subscription.ApplyPaidPeriod(periodStart, periodEnd);
+            subscription.UpdatedAt = now;
+
+            invoice.MarkSubscriptionApplied(now);
+
+            // 6. Reactivate only a new tenant or one suspended because it expired.
+            //    (Suspend() is only called by the expiry service today.)
+            if (tenant.Status == TenantStatuses.Pending ||
+                tenant.Status == TenantStatuses.Suspended)
             {
-                return Result<Guid>.Success(subscription.Id);
-            }
+                var oldTenantStatus = tenant.Status;
 
-            var oldTenantStatus = tenant.Status;
-
-            // Load a tracked invoice because webhook retries may supply a detached one.
-            var savedInvoice = await _invoiceRepository.GetByIdAsync(invoice.Id);
-            if (savedInvoice == null)
-                return Result<Guid>.Failure("Invoice not found for activation.");
-
-            savedInvoice.PeriodStart = periodStart;
-            savedInvoice.PeriodEnd = periodEnd;
-
-            subscription.MarkActive(periodStart, periodEnd);
-
-            if (tenant.Status != TenantStatuses.Active)
-            {
                 tenant.Activate();
+                tenant.UpdatedAt = now;
 
-                var statusHistory = new TenantStatusHistory
+                await _tenantStatusHistoryRepository.AddAsync(new TenantStatusHistory
                 {
                     Id = Guid.NewGuid(),
                     TenantId = tenant.Id,
                     OldStatus = oldTenantStatus,
                     NewStatus = TenantStatuses.Active,
                     Reason = $"Tenant activated after paid invoice {invoice.InvoiceNumber}.",
-                    ChangedAt = DateTime.UtcNow
-                };
-
-                await _tenantStatusHistoryRepository.AddAsync(statusHistory);
+                    ChangedAt = now
+                });
             }
-
-            tenant.UpdatedAt = DateTime.UtcNow;
-
-            _tenantRepository.Update(tenant);
-            _tenantSubscriptionRepository.Update(subscription);
 
             return Result<Guid>.Success(subscription.Id);
         }

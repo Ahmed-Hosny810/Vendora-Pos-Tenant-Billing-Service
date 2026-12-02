@@ -9,7 +9,7 @@ namespace Pos.tenant.Application.Features.SubscriptionPlans.DTOs
         public Guid Id { get; set; }
         public string NameAr { get; set; } = null!;
         public string NameEn { get; set; } = null!;
-
+        public string Code { get; set; } = null!;
         public string? DescriptionAr { get; set; }
         public string? DescriptionEn { get; set; }
 
