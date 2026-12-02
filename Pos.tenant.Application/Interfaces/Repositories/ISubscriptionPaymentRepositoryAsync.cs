@@ -28,5 +28,11 @@ namespace Pos.tenant.Application.Interfaces.Repositories
              string providerPaymentReference,
              CancellationToken cancellationToken = default);
 
+        // The invoice's open Paymob page (Pending and not closed), or null. Tracked.
+        Task<SubscriptionPayment?> GetOpenPaymobCheckoutAsync(
+             Guid tenantId,
+             Guid invoiceId,
+             CancellationToken cancellationToken = default);
+
     }
 }

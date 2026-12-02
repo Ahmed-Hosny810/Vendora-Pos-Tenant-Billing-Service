@@ -54,6 +54,24 @@ namespace Pos.tenant.Infrastructure.Persistence.UnitOfWorks
             }
         }
 
+        public async Task<bool> TrySaveUniqueAsync(string uniqueIndexName, CancellationToken cancellationToken)
+        {
+            try
+            {
+                await _context.SaveChangesAsync(cancellationToken);
+                return true;
+            }
+            catch (DbUpdateException exception) when (
+                exception.InnerException is SqlException sql &&
+                (sql.Number == 2601 || sql.Number == 2627) &&
+                sql.Message.Contains(uniqueIndexName, StringComparison.Ordinal))
+            {
+                // Another request inserted first; nothing of ours was saved.
+                _context.ChangeTracker.Clear();
+                return false;
+            }
+        }
+
         public void DiscardChanges()
         {
             _context.ChangeTracker.Clear();

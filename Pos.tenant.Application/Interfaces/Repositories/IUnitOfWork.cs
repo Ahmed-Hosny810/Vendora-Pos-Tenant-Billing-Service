@@ -15,6 +15,12 @@ namespace Pos.tenant.Application.Interfaces.Repositories
         /// </summary>
         Task<bool> TrySaveWithoutConcurrencyConflictAsync(CancellationToken cancellationToken);
 
+        /// <summary>
+        /// Saves. Returns false (and discards the changes) when the save breaks the
+        /// named unique index, i.e. another request inserted the same thing first.
+        /// </summary>
+        Task<bool> TrySaveUniqueAsync(string uniqueIndexName, CancellationToken cancellationToken);
+
         /// <summary>Discards every staged change in this scope.</summary>
         void DiscardChanges();
     }

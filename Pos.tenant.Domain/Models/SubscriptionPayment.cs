@@ -30,6 +30,13 @@ namespace Pos.tenant.Domain.Models
 
         public DateTime? PaidAt { get; set; }
 
+        // Paymob page: until when we hand its link out again. Set once, never extended.
+        public DateTime? CheckoutExpiresAt { get; set; }
+
+        // When this attempt stopped being the invoice's open Paymob page.
+        // The payment status is NOT changed, so a late webhook still works.
+        public DateTime? CheckoutClosedAt { get; set; }
+
         public Tenant Tenant { get; set; } = null!;
         public SubscriptionInvoice Invoice { get; set; } = null!;
 
@@ -38,6 +45,7 @@ namespace Pos.tenant.Domain.Models
             Status = PaymentStatuses.Completed;
             PaidAt = paidAt;
             FailureReason = null;
+            CloseCheckout(paidAt);
 
             if (!string.IsNullOrWhiteSpace(providerTransactionId))
                 ProviderTransactionId = providerTransactionId;
@@ -62,6 +70,7 @@ namespace Pos.tenant.Domain.Models
             Status = PaymentStatuses.Failed;
             PaidAt = null;
             FailureReason = failureReason;
+            CloseCheckout(DateTime.UtcNow);
 
             if (!string.IsNullOrWhiteSpace(providerTransactionId))
                 ProviderTransactionId = providerTransactionId;
@@ -70,6 +79,22 @@ namespace Pos.tenant.Domain.Models
         public void Refund()
         {
             Status = PaymentStatuses.Refunded;
+            CloseCheckout(DateTime.UtcNow);
+        }
+
+        // Saves what Paymob returned for the new page.
+        public void AttachCheckout(string clientSecret, string? providerPaymentReference, string? providerStatus, DateTime expiresAt)
+        {
+            ProviderClientSecret = clientSecret;
+            ProviderPaymentReference = providerPaymentReference;
+            ProviderStatus = providerStatus;
+            CheckoutExpiresAt = expiresAt;
+        }
+
+        // Frees the invoice's "one open page" slot.
+        public void CloseCheckout(DateTime closedAt)
+        {
+            CheckoutClosedAt ??= closedAt;
         }
     }
 }

@@ -28,6 +28,7 @@ namespace Pos.tenant.Infrastructure.Shared
                         .Value;
 
                     client.BaseAddress = new Uri(settings.BaseUrl.TrimEnd('/') + "/");
+                    client.Timeout = TimeSpan.FromSeconds(settings.HttpTimeoutSeconds);
                 });
             services.AddScoped<IPaymobWebhookVerifier, PaymobWebhookVerifier>();
 

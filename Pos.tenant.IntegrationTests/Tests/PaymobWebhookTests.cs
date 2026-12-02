@@ -560,6 +560,34 @@ public class PaymobWebhookTests
             .Status.Should().Be(TenantStatuses.Pending);
     }
 
+    [Fact]
+    public async Task Webhook_ForAPageThatWasAlreadyReplaced_StillCompletesThatPayment()
+    {
+        // The old page expired and was replaced (closed, still Pending),
+        // but the customer paid on it anyway.
+        var tenant = TestDataFactory.CreateTenant();
+        var subscription = TestDataFactory.CreateSubscription(tenant.Id);
+        var invoice = TestDataFactory.CreateInvoice(tenant.Id);
+
+        var oldPage = CreatePaymobPayment(tenant.Id, invoice.Id, invoice.Total, PaymentStatuses.Pending, "paymob_ref_old_page_001");
+        oldPage.CheckoutExpiresAt = DateTime.UtcNow.AddHours(-1);
+        oldPage.CheckoutClosedAt = DateTime.UtcNow.AddMinutes(-40);
+
+        await SeedAsync(tenant, subscription, invoice, oldPage);
+
+        FakePaymobWebhookVerifier.NextResult = SuccessResult(oldPage, invoice.Total, "txn_old_page_001");
+
+        var result = await _fixture.Mediator.Send(CreateCommand());
+
+        result.IsSuccess.Should().BeTrue();
+        _fixture.DbContext.ChangeTracker.Clear();
+
+        (await _fixture.DbContext.SubscriptionPayments.SingleAsync(p => p.Id == oldPage.Id))
+            .Status.Should().Be(PaymentStatuses.Completed);
+        (await _fixture.DbContext.SubscriptionInvoices.SingleAsync(i => i.Id == invoice.Id))
+            .Status.Should().Be(InvoiceStatuses.Paid);
+    }
+
     private static (Tenant, TenantSubscription, SubscriptionInvoice, SubscriptionPayment) NewPendingTenantWithPayment(
         string providerPaymentReference)
     {

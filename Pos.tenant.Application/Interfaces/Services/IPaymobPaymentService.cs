@@ -10,5 +10,7 @@ namespace Pos.tenant.Application.Interfaces.Services
         Task<PaymobCreateIntentionResult> CreateIntentionAsync( PaymobCreateIntentionRequest request,CancellationToken cancellationToken);
 
         string BuildCheckoutUrl(string clientSecret);
+
+        PaymobCheckoutTimings CheckoutTimings { get; }
     }
 }

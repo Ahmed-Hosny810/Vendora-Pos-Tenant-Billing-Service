@@ -23,8 +23,9 @@ namespace Pos.tenant.IntegrationTests
         public ApplicationDbContext DbContext { get; }
         public IMediator Mediator { get; }
         public FakeCurrentUserService CurrentUser { get; } = new();
+        public FakePaymobPaymentService Paymob { get; } = new();
 
-        public TestFixture(bool useRealActivationService = false)
+        public TestFixture(bool useRealActivationService = false, Action<DbContextOptionsBuilder>? configureDatabase = null)
         {
             var services = new ServiceCollection();
             services.AddSingleton<ICurrentUserService>(CurrentUser);
@@ -41,7 +42,10 @@ namespace Pos.tenant.IntegrationTests
 
             services.AddDbContext<ApplicationDbContext>(options =>
             {
-                options.UseInMemoryDatabase(databaseName);
+                if (configureDatabase != null)
+                    configureDatabase(options);   // e.g. a real SQL Server test database
+                else
+                    options.UseInMemoryDatabase(databaseName);
             });
 
             /*
@@ -70,7 +74,7 @@ namespace Pos.tenant.IntegrationTests
             /*
                 Fake external services.
             */
-            services.AddScoped<IPaymobPaymentService, FakePaymobPaymentService>();
+            services.AddSingleton<IPaymobPaymentService>(Paymob);
             if (useRealActivationService)
                 services.AddScoped<ITenantSubscriptionActivationService, TenantSubscriptionActivationService>();
             else

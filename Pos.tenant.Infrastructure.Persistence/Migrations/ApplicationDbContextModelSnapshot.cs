@@ -110,6 +110,12 @@ namespace Pos.tenant.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("Amount")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<DateTime?>("CheckoutClosedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("CheckoutExpiresAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -183,6 +189,10 @@ namespace Pos.tenant.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "InvoiceId");
 
                     b.HasIndex("TenantId", "Status");
+
+                    b.HasIndex(new[] { "InvoiceId" }, "IX_SubscriptionPayments_OpenPaymobCheckout")
+                        .IsUnique()
+                        .HasFilter("[Provider] = 'Paymob' AND [Status] = 'Pending' AND [CheckoutClosedAt] IS NULL");
 
                     b.ToTable("SubscriptionPayments", (string)null);
                 });

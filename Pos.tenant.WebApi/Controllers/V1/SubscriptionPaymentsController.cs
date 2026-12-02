@@ -102,9 +102,11 @@ namespace Pos.tenant.WebApi.Controllers.V1
                 });
             }
 
+            // CheckoutStatus: Ready (open CheckoutUrl), or Processing / PaymentPending
+            // (ask again after RetryAfterSeconds).
             return Ok(new Response<PaymobCheckoutDto>(
                 result.Value,
-                "Paymob checkout created successfully."
+                $"Paymob checkout: {result.Value!.CheckoutStatus}."
             ));
         }
 

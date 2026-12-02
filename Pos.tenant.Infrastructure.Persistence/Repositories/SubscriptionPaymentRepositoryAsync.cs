@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Pos.tenant.Application.Interfaces.Repositories;
+using Pos.tenant.Domain.Constants;
 using Pos.tenant.Domain.Models;
 using Pos.tenant.Infrastructure.Persistence.Contexts;
 using System;
@@ -60,6 +61,21 @@ namespace Pos.tenant.Infrastructure.Persistence.Repositories
             return await _context.SubscriptionPayments
                      .Include(x => x.Invoice)
                      .FirstOrDefaultAsync(x => x.Id == paymentId, cancellationToken);
+        }
+
+        public Task<SubscriptionPayment?> GetOpenPaymobCheckoutAsync(
+            Guid tenantId,
+            Guid invoiceId,
+            CancellationToken cancellationToken = default)
+        {
+            // The unique index allows at most one such row per invoice.
+            return _context.SubscriptionPayments.FirstOrDefaultAsync(x =>
+                    x.TenantId == tenantId &&
+                    x.InvoiceId == invoiceId &&
+                    x.Provider == PaymentProviders.Paymob &&
+                    x.Status == PaymentStatuses.Pending &&
+                    x.CheckoutClosedAt == null,
+                cancellationToken);
         }
 
         public async Task<SubscriptionPayment?> GetByProviderPaymentReferenceWithInvoiceAsync(string providerPaymentReference, CancellationToken cancellationToken = default)
