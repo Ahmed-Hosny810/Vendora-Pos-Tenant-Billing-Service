@@ -9,6 +9,7 @@ using Pos.tenant.Infrastructure.Persistence.Seeders;
 using Pos.tenant.Infrastructure.Shared;
 using Pos.tenant.Infrastructure.Shared.Constants;
 using Pos.tenant.WebApi.Extensions;
+using Pos.tenant.WebApi.Hubs;
 using Pos.tenant.WebApi.MiddleWares;
 using Pos.tenant.WebApi.Services;
 using Serilog;
@@ -37,6 +38,8 @@ namespace Pos.tenant.WebApi
             builder.Services.AddControllers();
             builder.Services.AddHttpContextAccessor();
             builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+            builder.Services.AddSignalR();
+            builder.Services.AddSingleton<IPaymentUpdateNotifier, SignalRPaymentUpdateNotifier>();
             // AddHealthChecks
             builder.Services
                     .AddHealthChecks()
@@ -70,6 +73,7 @@ namespace Pos.tenant.WebApi
             }
 
             app.UseHttpsRedirection();
+            app.UseMiddleware<HubAccessTokenMiddleware>();
             app.UseAuthentication();
             app.UseAuthorization();
             //app process is alive.
@@ -84,6 +88,7 @@ namespace Pos.tenant.WebApi
                 Predicate = check => check.Tags.Contains("ready")
             });
             app.MapControllers();
+            app.MapHub<BillingHub>("/hubs/billing");
 
             app.Run();
         }

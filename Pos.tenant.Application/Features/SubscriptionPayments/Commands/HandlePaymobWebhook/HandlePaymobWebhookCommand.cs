@@ -30,6 +30,7 @@ namespace Pos.tenant.Application.Features.SubscriptionPayments.Commands.HandlePa
         private readonly ISubscriptionInvoiceRepositoryAsync _subscriptionInvoiceRepository;
         private readonly ITenantSubscriptionActivationService _tenantSubscriptionActivationService;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly IPaymentUpdateNotifier _paymentUpdateNotifier;
         private readonly ILogger<HandlePaymobWebhookCommandHandler> _logger;
 
         public HandlePaymobWebhookCommandHandler(
@@ -38,6 +39,7 @@ namespace Pos.tenant.Application.Features.SubscriptionPayments.Commands.HandlePa
             ISubscriptionInvoiceRepositoryAsync subscriptionInvoiceRepository,
             ITenantSubscriptionActivationService tenantSubscriptionActivationService,
             IUnitOfWork unitOfWork,
+            IPaymentUpdateNotifier paymentUpdateNotifier,
             ILogger<HandlePaymobWebhookCommandHandler> logger)
         {
             _paymobWebhookVerifier = paymobWebhookVerifier;
@@ -45,6 +47,7 @@ namespace Pos.tenant.Application.Features.SubscriptionPayments.Commands.HandlePa
             _subscriptionInvoiceRepository = subscriptionInvoiceRepository;
             _tenantSubscriptionActivationService = tenantSubscriptionActivationService;
             _unitOfWork = unitOfWork;
+            _paymentUpdateNotifier = paymentUpdateNotifier;
             _logger = logger;
         }
 
@@ -184,6 +187,8 @@ namespace Pos.tenant.Application.Features.SubscriptionPayments.Commands.HandlePa
                         payment.TenantId,
                         payment.ProviderTransactionId);
 
+                    await NotifyAsync(payment, cancellationToken);
+
                     return Result<Guid>.Success(payment.Id);
                 }
 
@@ -233,10 +238,39 @@ namespace Pos.tenant.Application.Features.SubscriptionPayments.Commands.HandlePa
                 payment.ProviderTransactionId,
                 payment.FailureReason);
 
+            await NotifyAsync(payment, cancellationToken);
+
             return Result<Guid>.Success(payment.Id);
         }
 
+        /// <summary>
+        /// Tells the owner's open page that this payment changed. Called only after the change is
+        /// saved, so the page reads the new state when it asks. Never throws.
+        /// </summary>
+        private Task NotifyAsync(SubscriptionPayment payment, CancellationToken cancellationToken)
+        {
+            return _paymentUpdateNotifier.NotifyAsync(
+                payment.TenantId,
+                payment.InvoiceId,
+                payment.Status,
+                cancellationToken);
+        }
+
         private async Task<Result<Guid>> EnsureActivationAfterCompletedPaymentAsync(
+            SubscriptionPayment payment,
+            CancellationToken cancellationToken)
+        {
+            var result = await ActivateAfterCompletedPaymentAsync(payment, cancellationToken);
+
+            // The payment is saved in every successful outcome (activated now, or left for the
+            // recovery worker), so the page can refresh in all of them.
+            if (result.IsSuccess)
+                await NotifyAsync(payment, cancellationToken);
+
+            return result;
+        }
+
+        private async Task<Result<Guid>> ActivateAfterCompletedPaymentAsync(
             SubscriptionPayment payment,
             CancellationToken cancellationToken)
         {

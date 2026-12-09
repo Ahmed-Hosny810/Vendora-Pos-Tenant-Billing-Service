@@ -16,6 +16,10 @@ namespace Pos.tenant.Infrastructure.Shared.Payment.Paymob
 
         public int IntegrationId { get; set; }
 
+        // Where Paymob sends the browser after the payment page (the frontend's return route).
+        // Not sent when empty, so the Paymob dashboard setting applies (Postman testing).
+        public string? RedirectionUrl { get; set; }
+
         // Limits every Paymob HTTP call.
         public int HttpTimeoutSeconds { get; set; } = 30;
 
