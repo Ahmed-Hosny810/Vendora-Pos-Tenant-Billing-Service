@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Pos.tenant.Application.Features.SubscriptionPayments.DTOS;
 using Pos.tenant.Application.Interfaces.Repositories;
 using Pos.tenant.Domain.Constants;
 using Pos.tenant.Domain.Models;
@@ -76,6 +77,49 @@ namespace Pos.tenant.Infrastructure.Persistence.Repositories
                     x.Status == PaymentStatuses.Pending &&
                     x.CheckoutClosedAt == null,
                 cancellationToken);
+        }
+
+        public async Task<PaymentStatusDto?> GetStatusAsync(
+            Guid tenantId,
+            Guid? invoiceId,
+            CancellationToken cancellationToken = default)
+        {
+            var tenantStatus = await _context.Tenants
+                .AsNoTracking()
+                .Where(t => t.Id == tenantId)
+                .Select(t => t.Status)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (tenantStatus == null)
+                return null;
+
+            var invoice = await _context.SubscriptionInvoices
+                .AsNoTracking()
+                .Where(i => i.TenantId == tenantId && (invoiceId == null || i.Id == invoiceId))
+                .OrderByDescending(i => i.CreatedAt)
+                .Select(i => new { i.Id, i.Status })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            string? paymentStatus = null;
+
+            // Once the invoice is paid its payment history no longer decides anything.
+            if (invoice != null && invoice.Status != InvoiceStatuses.Paid)
+            {
+                paymentStatus = await _context.SubscriptionPayments
+                    .AsNoTracking()
+                    .Where(p => p.TenantId == tenantId && p.InvoiceId == invoice.Id)
+                    .OrderByDescending(p => p.CreatedAt)
+                    .Select(p => p.Status)
+                    .FirstOrDefaultAsync(cancellationToken);
+            }
+
+            return new PaymentStatusDto
+            {
+                InvoiceId = invoice?.Id,
+                InvoiceStatus = invoice?.Status,
+                PaymentStatus = paymentStatus,
+                TenantStatus = tenantStatus
+            };
         }
 
         public async Task<SubscriptionPayment?> GetByProviderPaymentReferenceWithInvoiceAsync(string providerPaymentReference, CancellationToken cancellationToken = default)

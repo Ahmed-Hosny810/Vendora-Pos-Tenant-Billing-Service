@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pos.tenant.Application.Interfaces.Repositories;
 using Pos.tenant.Application.Interfaces.Services;
-using Pos.tenant.Domain.Constants;
 using Pos.tenant.Infrastructure.Shared.Constants;
 
 namespace Pos.tenant.Infrastructure.Shared.Workers
@@ -152,43 +151,7 @@ namespace Pos.tenant.Infrastructure.Shared.Workers
                 invoiceId,
                 result.Value);
 
-            await NotifyOwnerAsync(scope.ServiceProvider, invoiceId, cancellationToken);
-
             return null;
-        }
-
-        // Tells the owner's open page that the payment it waits for is now applied. The activation
-        // is already saved, so a problem here must never count as a failed attempt.
-        private async Task NotifyOwnerAsync(
-            IServiceProvider services,
-            Guid invoiceId,
-            CancellationToken cancellationToken)
-        {
-            try
-            {
-                var notifier = services.GetService<IPaymentUpdateNotifier>();
-                if (notifier == null)
-                    return;
-
-                var invoice = await services
-                    .GetRequiredService<ISubscriptionInvoiceRepositoryAsync>()
-                    .GetByIdAsync(invoiceId);
-
-                if (invoice != null)
-                    await notifier.NotifyAsync(
-                        invoice.TenantId,
-                        invoiceId,
-                        PaymentStatuses.Completed,
-                        cancellationToken);
-            }
-            catch (Exception exception)
-                when (!cancellationToken.IsCancellationRequested)
-            {
-                _logger.LogWarning(
-                    exception,
-                    "Could not notify the owner after activation recovery for invoice {InvoiceId}.",
-                    invoiceId);
-            }
         }
 
         private async Task RecordFailedAttemptAsync(
