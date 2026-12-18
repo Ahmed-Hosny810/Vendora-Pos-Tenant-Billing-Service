@@ -68,7 +68,12 @@ namespace Pos.tenant.Infrastructure.Shared.Services
                 },
 
                 // Page lifetime. Left out of the JSON when null.
-                expiration = _settings.SendIntentionExpiration ? request.ExpirationSeconds : null
+                expiration = _settings.SendIntentionExpiration ? request.ExpirationSeconds : null,
+
+                // Where the browser returns after paying. Left out of the JSON when null.
+                redirection_url = string.IsNullOrWhiteSpace(_settings.RedirectionUrl)
+                    ? null
+                    : _settings.RedirectionUrl
             };
 
             using var httpRequest = new HttpRequestMessage(HttpMethod.Post, "v1/intention/");

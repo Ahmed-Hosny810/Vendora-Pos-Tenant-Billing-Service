@@ -34,5 +34,15 @@ namespace Pos.tenant.Application.Interfaces.Repositories
              Guid invoiceId,
              CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// The invoice's, newest payment's and business's status in a few small indexed reads,
+        /// for a screen that asks every few seconds. With no invoice id it looks at the newest
+        /// invoice. Returns null when the tenant does not exist.
+        /// </summary>
+        Task<Pos.tenant.Application.Features.SubscriptionPayments.DTOS.PaymentStatusDto?> GetStatusAsync(
+             Guid tenantId,
+             Guid? invoiceId,
+             CancellationToken cancellationToken = default);
+
     }
 }

@@ -10,6 +10,7 @@ using Pos.tenant.Application.Wrappers;
 using Pos.tenant.WebApi.Requests.Payments;
 using Pos.tenant.Application.Features.SubscriptionPayments.Queries.GetAllQuery;
 using Pos.tenant.Application.Features.SubscriptionPayments.Queries.GetByIdQuery;
+using Pos.tenant.Application.Features.SubscriptionPayments.Queries.GetStatusQuery;
 
 namespace Pos.tenant.WebApi.Controllers.V1
 {
@@ -31,6 +32,21 @@ namespace Pos.tenant.WebApi.Controllers.V1
             [FromQuery] GetSubscriptionPaymentsQueryParameter parameter, CancellationToken cancellationToken)
         {
             return Ok(await _mediator.Send(new GetSubscriptionPaymentsQuery { Parameter = parameter }, cancellationToken));
+        }
+
+        /// <summary>
+        /// Where the payment stands now: invoice, newest payment attempt and business status.
+        /// The payment screen asks this every few seconds, so it stays small. Without an invoice
+        /// id it looks at the business's newest invoice.
+        /// </summary>
+        [Authorize(Policy = "TenantOwnerOnly")]
+        [HttpGet("status")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public async Task<ActionResult<Response<PaymentStatusDto>>> GetPaymentStatus(
+            [FromQuery] Guid? invoiceId, CancellationToken cancellationToken)
+        {
+            var status = await _mediator.Send(new GetPaymentStatusQuery { InvoiceId = invoiceId }, cancellationToken);
+            return Ok(new Response<PaymentStatusDto>(status));
         }
 
         [Authorize(Policy = "TenantOwnerOnly")]
